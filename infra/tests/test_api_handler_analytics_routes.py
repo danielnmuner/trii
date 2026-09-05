@@ -18,6 +18,7 @@ os.environ.setdefault("DAILY_CLOSING_SNAPSHOTS_TABLE", "test-daily-closing")
 os.environ.setdefault("SESSION_VECTORS_TABLE", "test-session-vectors")
 os.environ.setdefault("ANALYTICS_CATALOG_TABLE", "test-analytics-catalog")
 os.environ.setdefault("STOCK_ORDERS_TABLE", "test-stock-orders")
+os.environ.setdefault("PARSED_INVOICES_TABLE", "test-parsed-invoices")
 os.environ.setdefault("SOURCE_DOCUMENTS_BUCKET", "test-source-documents")
 os.environ.setdefault("API_SHARED_TOKEN", "test-token")
 os.environ.setdefault("AWS_DEFAULT_REGION", "us-east-1")
@@ -383,6 +384,117 @@ class FakeHistoricStatsSummaryTable:
         }
 
 
+class FakeParsedInvoicesLookupTable:
+    def get_item(self, *, Key: dict) -> dict:
+        if Key["invoice_uuid"] != "invoice-uuid-1":
+            return {}
+        return {
+            "Item": {
+                "invoice_uuid": "invoice-uuid-1",
+                "invoice_number": "LIBO1861696",
+                "user_name": "daniel-muner",
+                "order_reference_id": "1862128",
+                "user_order_reference_id": "daniel-muner#1862128",
+                "issued_at": "2026-08-14T16:41:05-05:00",
+                "issued_month": "2026-08",
+                "user_issued_month": "daniel-muner#2026-08",
+                "issued_at_invoice_number": "2026-08-14T16:41:05-05:00#LIBO1861696",
+                "supplier_tax_id": "901.543.211",
+                "supplier_name": "Trii Broker",
+                "customer_tax_id": "123456789",
+                "customer_name": "Daniel Muner",
+                "currency": "COP",
+                "invoice_type_code": "01",
+                "payable_amount": 7436.16,
+                "tax_exclusive_amount": 6248.88,
+                "tax_inclusive_amount": 7436.16,
+                "tax_amount": 1187.28,
+                "line_description": "COMISION VENTA",
+                "line_item_code": "LIQBOL",
+                "extracted_symbol": None,
+                "extracted_order_side": "sell",
+                "dian_validation_status": None,
+                "source_xml_checksum": "checksum-1",
+                "source_folder_s3_prefix": "invoices/daniel-muner/checksum-1/",
+                "source_xml_s3_key": "invoices/daniel-muner/checksum-1/invoice.xml",
+                "source_pdf_s3_key": "invoices/daniel-muner/checksum-1/invoice.pdf",
+                "imported_at": "2026-09-05T14:00:00+00:00",
+            }
+        }
+
+    def query(self, **kwargs) -> dict:
+        if kwargs.get("IndexName") == "user-order-reference-issued-at-index":
+            return {
+                "Items": [
+                    {
+                        "invoice_uuid": "invoice-uuid-1",
+                        "invoice_number": "LIBO1861696",
+                        "user_name": "daniel-muner",
+                        "order_reference_id": "1862128",
+                        "user_order_reference_id": "daniel-muner#1862128",
+                        "issued_at": "2026-08-14T16:41:05-05:00",
+                        "issued_month": "2026-08",
+                        "user_issued_month": "daniel-muner#2026-08",
+                        "issued_at_invoice_number": "2026-08-14T16:41:05-05:00#LIBO1861696",
+                        "currency": "COP",
+                        "payable_amount": 7436.16,
+                        "tax_amount": 1187.28,
+                        "source_xml_checksum": "checksum-1",
+                        "source_folder_s3_prefix": "invoices/daniel-muner/checksum-1/",
+                        "source_xml_s3_key": "invoices/daniel-muner/checksum-1/invoice.xml",
+                        "source_pdf_s3_key": "invoices/daniel-muner/checksum-1/invoice.pdf",
+                        "imported_at": "2026-09-05T14:00:00+00:00",
+                    }
+                ]
+            }
+        if kwargs.get("IndexName") == "user-issued-month-index":
+            return {
+                "Items": [
+                    {
+                        "invoice_uuid": "invoice-uuid-2",
+                        "invoice_number": "LIBO1861697",
+                        "user_name": "daniel-muner",
+                        "order_reference_id": "1862129",
+                        "user_order_reference_id": "daniel-muner#1862129",
+                        "issued_at": "2026-08-15T09:30:00-05:00",
+                        "issued_month": "2026-08",
+                        "user_issued_month": "daniel-muner#2026-08",
+                        "issued_at_invoice_number": "2026-08-15T09:30:00-05:00#LIBO1861697",
+                        "currency": "COP",
+                        "payable_amount": 8000,
+                        "tax_amount": 1280,
+                        "source_xml_checksum": "checksum-2",
+                        "source_folder_s3_prefix": "invoices/daniel-muner/checksum-2/",
+                        "source_xml_s3_key": "invoices/daniel-muner/checksum-2/invoice.xml",
+                        "source_pdf_s3_key": "invoices/daniel-muner/checksum-2/invoice.pdf",
+                        "imported_at": "2026-09-05T14:05:00+00:00",
+                    }
+                ]
+            }
+        if kwargs.get("IndexName") == "source-xml-checksum-index":
+            return {
+                "Items": [
+                    {
+                        "invoice_uuid": "invoice-uuid-1",
+                        "invoice_number": "LIBO1861696",
+                        "user_name": "daniel-muner",
+                        "source_xml_checksum": "checksum-1",
+                        "source_xml_s3_key": "invoices/daniel-muner/checksum-1/invoice.xml",
+                        "source_pdf_s3_key": "invoices/daniel-muner/checksum-1/invoice.pdf",
+                    },
+                    {
+                        "invoice_uuid": "invoice-uuid-3",
+                        "invoice_number": "OTHER",
+                        "user_name": "maria",
+                        "source_xml_checksum": "checksum-1",
+                        "source_xml_s3_key": "invoices/maria/checksum-1/invoice.xml",
+                        "source_pdf_s3_key": "invoices/maria/checksum-1/invoice.pdf",
+                    },
+                ]
+            }
+        return {"Items": []}
+
+
 class FailingHistoricStatsTable:
     def query(self, **kwargs) -> dict:
         raise AssertionError("historic_stats should not be queried by analytics/snapshot")
@@ -670,6 +782,101 @@ def test_handler_orders_can_lookup_by_record_checksum() -> None:
     assert payload["result"]["records"][0]["imported_at"] == "2026-08-21T11:58:09-05:00"
     assert payload["result"]["records"][0]["commission_amount"] == 0
     assert payload["result"]["records"][0]["normalized_status"] == "cancelled"
+
+
+def test_handler_invoices_requires_exactly_one_indexed_filter() -> None:
+    response = handler.handler(
+        {
+            "routeKey": "GET /invoices",
+            "headers": {"X-Api-Token": "test-token"},
+            "queryStringParameters": {"user_name": "Daniel Muner"},
+        },
+        None,
+    )
+
+    payload = json.loads(response["body"])
+    assert response["statusCode"] == 400
+    assert payload["status"] == "error"
+    assert "exactamente uno" in payload["message"]
+
+
+def test_handler_invoices_requires_user_name() -> None:
+    response = handler.handler(
+        {
+            "routeKey": "GET /invoices",
+            "headers": {"X-Api-Token": "test-token"},
+            "queryStringParameters": {"invoice_uuid": "invoice-uuid-1"},
+        },
+        None,
+    )
+
+    payload = json.loads(response["body"])
+    assert response["statusCode"] == 400
+    assert payload["status"] == "error"
+    assert "user_name" in payload["message"]
+
+
+def test_handler_invoices_can_lookup_by_invoice_uuid_with_full_record() -> None:
+    handler.PARSED_INVOICES_TABLE = FakeParsedInvoicesLookupTable()
+
+    response = handler.handler(
+        {
+            "routeKey": "GET /invoices",
+            "headers": {"X-Api-Token": "test-token"},
+            "queryStringParameters": {"user_name": "Daniel Muner", "invoice_uuid": "invoice-uuid-1"},
+        },
+        None,
+    )
+
+    payload = json.loads(response["body"])
+    assert response["statusCode"] == 200
+    assert payload["status"] == "ok"
+    assert payload["result"]["user_name"] == "daniel-muner"
+    assert payload["result"]["lookup_mode"] == "invoice_uuid"
+    assert payload["result"]["record_count"] == 1
+    assert payload["result"]["records"][0]["invoice_number"] == "LIBO1861696"
+    assert payload["result"]["records"][0]["source_xml_s3_key"] == "invoices/daniel-muner/checksum-1/invoice.xml"
+    assert payload["result"]["records"][0]["tax_amount"] == 1187.28
+
+
+def test_handler_invoices_can_lookup_by_issued_month() -> None:
+    handler.PARSED_INVOICES_TABLE = FakeParsedInvoicesLookupTable()
+
+    response = handler.handler(
+        {
+            "routeKey": "GET /invoices",
+            "headers": {"X-Api-Token": "test-token"},
+            "queryStringParameters": {"user_name": "Daniel Muner", "issued_month": "2026-08"},
+        },
+        None,
+    )
+
+    payload = json.loads(response["body"])
+    assert response["statusCode"] == 200
+    assert payload["status"] == "ok"
+    assert payload["result"]["lookup_mode"] == "issued_month"
+    assert payload["result"]["record_count"] == 1
+    assert payload["result"]["records"][0]["invoice_uuid"] == "invoice-uuid-2"
+
+
+def test_handler_invoices_can_lookup_by_checksum_and_filters_other_users() -> None:
+    handler.PARSED_INVOICES_TABLE = FakeParsedInvoicesLookupTable()
+
+    response = handler.handler(
+        {
+            "routeKey": "GET /invoices",
+            "headers": {"X-Api-Token": "test-token"},
+            "queryStringParameters": {"user_name": "Daniel Muner", "source_xml_checksum": "checksum-1"},
+        },
+        None,
+    )
+
+    payload = json.loads(response["body"])
+    assert response["statusCode"] == 200
+    assert payload["status"] == "ok"
+    assert payload["result"]["lookup_mode"] == "source_xml_checksum"
+    assert payload["result"]["record_count"] == 1
+    assert payload["result"]["records"][0]["user_name"] == "daniel-muner"
 
 
 def test_handler_snapshot_uses_only_current_snapshots_and_historic_stats() -> None:

@@ -28,6 +28,7 @@ DAILY_CLOSING_SNAPSHOTS_TABLE = DYNAMODB_RESOURCE.Table(os.environ["DAILY_CLOSIN
 SESSION_VECTORS_TABLE = DYNAMODB_RESOURCE.Table(os.environ["SESSION_VECTORS_TABLE"])
 ANALYTICS_CATALOG_TABLE = DYNAMODB_RESOURCE.Table(os.environ["ANALYTICS_CATALOG_TABLE"])
 STOCK_ORDERS_TABLE = DYNAMODB_RESOURCE.Table(os.environ["STOCK_ORDERS_TABLE"])
+PARSED_INVOICES_TABLE = DYNAMODB_RESOURCE.Table(os.environ["PARSED_INVOICES_TABLE"])
 API_SHARED_TOKEN = os.environ["API_SHARED_TOKEN"]
 BOGOTA_TIMEZONE = ZoneInfo("America/Bogota")
 SESSION_VECTOR_SAMPLING_SECONDS = 30
@@ -943,6 +944,92 @@ def _list_orders(event: dict[str, Any]) -> dict[str, Any]:
         "records": records,
     }
 
+
+def _list_invoices(event: dict[str, Any]) -> dict[str, Any]:
+    params = _query_params(event)
+    user_name = _normalize_user_name(params.get("user_name"), field_name="user_name")
+    invoice_uuid = str(params.get("invoice_uuid") or "").strip()
+    order_reference_id = str(params.get("order_reference_id") or "").strip()
+    issued_month = _parse_year_month(params.get("issued_month"), field_name="issued_month")
+    source_xml_checksum = str(params.get("source_xml_checksum") or "").strip()
+    limit = _parse_positive_limit(params.get("limit"), default=100, maximum=500)
+
+    filters_used = [
+        bool(invoice_uuid),
+        bool(order_reference_id),
+        bool(issued_month),
+        bool(source_xml_checksum),
+    ]
+    if sum(filters_used) != 1:
+        raise ValueError(
+            "Debes enviar exactamente uno de estos parametros: "
+            "`invoice_uuid`, `order_reference_id`, `issued_month`, o `source_xml_checksum`."
+        )
+
+    if invoice_uuid:
+        response = PARSED_INVOICES_TABLE.get_item(Key={"invoice_uuid": invoice_uuid})
+        item = response.get("Item")
+        if item is not None and str(item.get("user_name") or "") != user_name:
+            item = None
+        records = [] if item is None else [_json_ready(item)]
+        return {
+            "user_name": user_name,
+            "lookup_mode": "invoice_uuid",
+            "invoice_uuid": invoice_uuid,
+            "record_count": len(records),
+            "records": records,
+        }
+
+    if order_reference_id:
+        response = PARSED_INVOICES_TABLE.query(
+            IndexName="user-order-reference-issued-at-index",
+            KeyConditionExpression=Key("user_order_reference_id").eq(f"{user_name}#{order_reference_id}"),
+            ScanIndexForward=False,
+            Limit=limit,
+        )
+        records = [_json_ready(item) for item in response.get("Items", [])]
+        return {
+            "user_name": user_name,
+            "lookup_mode": "order_reference_id",
+            "order_reference_id": order_reference_id,
+            "record_count": len(records),
+            "records": records,
+        }
+
+    if issued_month:
+        response = PARSED_INVOICES_TABLE.query(
+            IndexName="user-issued-month-index",
+            KeyConditionExpression=Key("user_issued_month").eq(f"{user_name}#{issued_month}"),
+            ScanIndexForward=False,
+            Limit=limit,
+        )
+        records = [_json_ready(item) for item in response.get("Items", [])]
+        return {
+            "user_name": user_name,
+            "lookup_mode": "issued_month",
+            "issued_month": issued_month,
+            "record_count": len(records),
+            "records": records,
+        }
+
+    response = PARSED_INVOICES_TABLE.query(
+        IndexName="source-xml-checksum-index",
+        KeyConditionExpression=Key("source_xml_checksum").eq(source_xml_checksum),
+        Limit=limit,
+    )
+    records = [
+        _json_ready(item)
+        for item in response.get("Items", [])
+        if str(item.get("user_name") or "") == user_name
+    ]
+    return {
+        "user_name": user_name,
+        "lookup_mode": "source_xml_checksum",
+        "source_xml_checksum": source_xml_checksum,
+        "record_count": len(records),
+        "records": records,
+    }
+
 def _find_latest_daily_closing_trading_date(*, lookback_days: int = 14) -> str | None:
     for offset in range(lookback_days + 1):
         candidate_date = datetime.now(BOGOTA_TIMEZONE).date() - timedelta(days=offset)
@@ -1666,6 +1753,16 @@ def handler(event: dict[str, Any], _context: Any) -> dict[str, Any]:
                     "status": "ok",
                     "route": route_key,
                     "result": _list_orders(event),
+                },
+            )
+
+        if route_key == "GET /invoices":
+            return _response(
+                200,
+                {
+                    "status": "ok",
+                    "route": route_key,
+                    "result": _list_invoices(event),
                 },
             )
 
