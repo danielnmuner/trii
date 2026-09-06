@@ -6,11 +6,11 @@ const CONFIG = Object.freeze({
   SENDER_EMAIL: 'notificaciones@fymtech.com',
   SUBJECT_REGEX: /acciones\s+y\s+valores\s+s\.?a\.?\s+comisionistas\s+de\s+bolsa/i,
   BOGOTA_TIMEZONE: 'America/Bogota',
+  PROCESSED_LABEL_NAME: 'trii_invoice_synced',
 
   STATE_SHEET_NAME: 'InvoiceSyncState',
   LOG_SHEET_NAME: 'InvoiceSyncLog',
 
-  LOOKBACK_DAYS: 1,
   THREAD_PAGE_SIZE: 100,
   MAX_ZIP_UPLOADS_PER_RUN: 100,
   MAX_RUNTIME_MS: 5.5 * 60 * 1000,
@@ -73,10 +73,9 @@ function syncFymtechInvoicesToTrii() {
     const userEmail = getCurrentUserEmail_();
     const lastProcessedAt = getLastProcessedAt_(stateSheet, logSheet);
     lastCommittedAt = lastProcessedAt;
-
-    const queryStartDate = buildQueryStartDate_(lastProcessedAt, CONFIG.LOOKBACK_DAYS);
+    const processedLabel = ensureLabel_(CONFIG.PROCESSED_LABEL_NAME);
     const processedKeys = loadSuccessfulAttachmentKeys_(logSheet);
-    const messages = collectCandidateMessages_(queryStartDate);
+    const messages = collectCandidateMessages_();
 
     let uploadedCount = 0;
     let skippedCount = 0;
@@ -96,7 +95,7 @@ function syncFymtechInvoicesToTrii() {
       }
 
       const message = messages[i];
-      const result = processMessage_(message, userEmail, processedKeys, logSheet);
+      const result = processMessage_(message, userEmail, processedKeys, processedLabel, logSheet);
 
       scannedMessages += 1;
       uploadedCount += result.uploadedCount;
@@ -221,23 +220,15 @@ function getLastProcessedAt_(stateSheet, logSheet) {
   return maxTime === null ? null : new Date(maxTime);
 }
 
-function buildQueryStartDate_(lastProcessedAt, lookbackDays) {
-  if (!lastProcessedAt) {
-    return null;
-  }
-  return new Date(lastProcessedAt.getTime() - lookbackDays * 24 * 60 * 60 * 1000);
-}
-
-function collectCandidateMessages_(queryStartDate) {
+function collectCandidateMessages_() {
   const queryParts = [
-    'in:all',
+    'in:anywhere',
     'has:attachment',
-    'from:' + CONFIG.SENDER_EMAIL
+    'filename:zip',
+    'from:' + CONFIG.SENDER_EMAIL,
+    'subject:"ACCIONES Y VALORES S.A. COMISIONISTAS DE BOLSA"',
+    '-label:' + CONFIG.PROCESSED_LABEL_NAME
   ];
-
-  if (queryStartDate) {
-    queryParts.push('after:' + formatDateForGmailQuery_(queryStartDate));
-  }
 
   const query = queryParts.join(' ');
   const messages = [];
@@ -261,7 +252,7 @@ function collectCandidateMessages_(queryStartDate) {
         }
         seenMessageIds[messageId] = true;
 
-        if (!isTargetMessage_(message, queryStartDate)) {
+        if (!isTargetMessage_(message)) {
           continue;
         }
 
@@ -286,7 +277,7 @@ function collectCandidateMessages_(queryStartDate) {
   return messages;
 }
 
-function isTargetMessage_(message, queryStartDate) {
+function isTargetMessage_(message) {
   const fromEmail = extractEmailAddress_(message.getFrom());
   if (fromEmail !== CONFIG.SENDER_EMAIL.toLowerCase()) {
     return false;
@@ -297,14 +288,10 @@ function isTargetMessage_(message, queryStartDate) {
     return false;
   }
 
-  if (queryStartDate && message.getDate().getTime() < queryStartDate.getTime()) {
-    return false;
-  }
-
   return true;
 }
 
-function processMessage_(message, userEmail, processedKeys, logSheet) {
+function processMessage_(message, userEmail, processedKeys, processedLabel, logSheet) {
   const attachments = message.getAttachments({
     includeInlineImages: false,
     includeAttachments: true
@@ -320,6 +307,7 @@ function processMessage_(message, userEmail, processedKeys, logSheet) {
   if (!zipAttachments.length) {
     return {
       success: true,
+      messageLabeled: false,
       uploadedCount: 0,
       skippedCount: 0
     };
@@ -406,6 +394,7 @@ function processMessage_(message, userEmail, processedKeys, logSheet) {
 
       return {
         success: false,
+        messageLabeled: false,
         uploadedCount: uploadedCount,
         skippedCount: skippedCount
       };
@@ -414,8 +403,11 @@ function processMessage_(message, userEmail, processedKeys, logSheet) {
     }
   }
 
+  processedLabel.addToThread(message.getThread());
+
   return {
     success: true,
+    messageLabeled: true,
     uploadedCount: uploadedCount,
     skippedCount: skippedCount
   };
@@ -545,6 +537,14 @@ function sleepIfNeeded_(milliseconds) {
   Utilities.sleep(duration);
 }
 
+function ensureLabel_(labelName) {
+  const existing = GmailApp.getUserLabelByName(labelName);
+  if (existing) {
+    return existing;
+  }
+  return GmailApp.createLabel(labelName);
+}
+
 function loadSuccessfulAttachmentKeys_(logSheet) {
   const rows = getDataRows_(logSheet);
   const statusIndex = LOG_HEADERS.indexOf('status');
@@ -668,10 +668,6 @@ function sha256Hex_(bytes) {
   }
 
   return hex;
-}
-
-function formatDateForGmailQuery_(date) {
-  return Utilities.formatDate(date, CONFIG.BOGOTA_TIMEZONE, 'yyyy/MM/dd');
 }
 
 function formatDateTimeBogota_(date) {
