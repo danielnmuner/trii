@@ -98,6 +98,13 @@ data "aws_iam_policy_document" "inline" {
   }
 
   statement {
+    sid       = "ReadIssuers"
+    effect    = "Allow"
+    actions   = ["dynamodb:Scan", "dynamodb:GetItem"]
+    resources = [var.issuers_table_arn]
+  }
+
+  statement {
     sid    = "WriteCurrentSnapshots"
     effect = "Allow"
     actions = [
@@ -157,6 +164,7 @@ module "function" {
     ANALYTICS_CATALOG_TABLE       = var.analytics_catalog_table_name
     STOCK_ORDERS_TABLE            = var.stock_orders_table_name
     PARSED_INVOICES_TABLE         = var.parsed_invoices_table_name
+    ISSUERS_TABLE                 = var.issuers_table_name
     SOURCE_DOCUMENTS_BUCKET       = var.source_documents_bucket_name
     API_SHARED_TOKEN              = var.api_gateway_shared_token
   }

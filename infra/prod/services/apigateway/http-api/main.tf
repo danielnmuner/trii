@@ -46,6 +46,10 @@ module "http_api" {
       authorization_type = "NONE"
     },
     {
+      route_key          = "GET /issuers"
+      authorization_type = "NONE"
+    },
+    {
       route_key          = "GET /snapshots"
       authorization_type = "NONE"
     },

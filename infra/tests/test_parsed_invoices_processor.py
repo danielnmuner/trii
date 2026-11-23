@@ -20,6 +20,7 @@ if str(LAMBDA_SRC) not in sys.path:
 
 os.environ.setdefault("SOURCE_DOCUMENTS_BUCKET", "test-source-documents")
 os.environ.setdefault("PARSED_INVOICES_TABLE", "test-parsed-invoices")
+os.environ.setdefault("ISSUERS_TABLE", "test-issuers")
 os.environ.setdefault("AWS_DEFAULT_REGION", "us-east-1")
 
 HANDLER_SPEC = importlib.util.spec_from_file_location(

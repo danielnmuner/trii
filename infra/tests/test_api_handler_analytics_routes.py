@@ -19,6 +19,7 @@ os.environ.setdefault("SESSION_VECTORS_TABLE", "test-session-vectors")
 os.environ.setdefault("ANALYTICS_CATALOG_TABLE", "test-analytics-catalog")
 os.environ.setdefault("STOCK_ORDERS_TABLE", "test-stock-orders")
 os.environ.setdefault("PARSED_INVOICES_TABLE", "test-parsed-invoices")
+os.environ.setdefault("ISSUERS_TABLE", "test-issuers")
 os.environ.setdefault("SOURCE_DOCUMENTS_BUCKET", "test-source-documents")
 os.environ.setdefault("API_SHARED_TOKEN", "test-token")
 os.environ.setdefault("AWS_DEFAULT_REGION", "us-east-1")
@@ -1131,3 +1132,36 @@ def test_handler_session_vector_window_enforces_token_consistency() -> None:
     assert response["statusCode"] == 400
     assert payload["status"] == "error"
     assert "next_token" in payload["message"]
+
+
+class FakeIssuersTable:
+    def __init__(self, pages: list[dict]) -> None:
+        self.pages = pages
+        self.scan_calls: list[dict] = []
+
+    def scan(self, **kwargs) -> dict:
+        self.scan_calls.append(dict(kwargs))
+        return self.pages[len(self.scan_calls) - 1]
+
+
+def test_get_issuers_is_public_and_returns_whole_table(monkeypatch) -> None:
+    table = FakeIssuersTable(
+        [
+            {
+                "Items": [{"symbol": "NUCO", "url": "https://web.trii.co/stock/NUCO", "is_active": True}],
+                "LastEvaluatedKey": {"symbol": "NUCO"},
+            },
+            {
+                "Items": [{"symbol": "ISA", "url": "https://web.trii.co/stock/ISA", "is_active": False}],
+            },
+        ]
+    )
+    monkeypatch.setattr(handler, "ISSUERS_TABLE", table)
+
+    response = handler.handler({"routeKey": "GET /issuers", "headers": {}}, None)
+
+    assert response["statusCode"] == 200
+    body = json.loads(response["body"])
+    assert body["result"]["count"] == 2
+    assert [item["symbol"] for item in body["result"]["items"]] == ["ISA", "NUCO"]
+    assert table.scan_calls == [{}, {"ExclusiveStartKey": {"symbol": "NUCO"}}]

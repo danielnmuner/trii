@@ -56,6 +56,14 @@ module "analytics_catalog_table" {
   tags         = local.common_tags
 }
 
+module "issuers_table" {
+  source = "./services/dynamodb/issuers-table"
+
+  environment  = local.environment
+  project_name = local.project_name
+  tags         = local.common_tags
+}
+
 module "source_documents_bucket" {
   source = "./services/s3/source-documents-bucket"
 
@@ -169,6 +177,8 @@ module "api_handler" {
   analytics_catalog_table_name            = module.analytics_catalog_table.name
   analytics_catalog_table_arn             = module.analytics_catalog_table.arn
   analytics_catalog_table_index_arns      = module.analytics_catalog_table.index_arns
+  issuers_table_name                      = module.issuers_table.name
+  issuers_table_arn                       = module.issuers_table.arn
   api_gateway_shared_token                = var.api_gateway_shared_token
 }
 

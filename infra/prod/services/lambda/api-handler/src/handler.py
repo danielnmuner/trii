@@ -29,6 +29,7 @@ SESSION_VECTORS_TABLE = DYNAMODB_RESOURCE.Table(os.environ["SESSION_VECTORS_TABL
 ANALYTICS_CATALOG_TABLE = DYNAMODB_RESOURCE.Table(os.environ["ANALYTICS_CATALOG_TABLE"])
 STOCK_ORDERS_TABLE = DYNAMODB_RESOURCE.Table(os.environ["STOCK_ORDERS_TABLE"])
 PARSED_INVOICES_TABLE = DYNAMODB_RESOURCE.Table(os.environ["PARSED_INVOICES_TABLE"])
+ISSUERS_TABLE = DYNAMODB_RESOURCE.Table(os.environ["ISSUERS_TABLE"])
 API_SHARED_TOKEN = os.environ["API_SHARED_TOKEN"]
 BOGOTA_TIMEZONE = ZoneInfo("America/Bogota")
 SESSION_VECTOR_SAMPLING_SECONDS = 30
@@ -171,6 +172,21 @@ def _normalize_headers(headers: dict[str, Any] | None) -> dict[str, str]:
 def _query_params(event: dict[str, Any]) -> dict[str, str]:
     raw_params = event.get("queryStringParameters") or {}
     return {str(key): str(value) for key, value in raw_params.items() if value is not None}
+
+
+def _list_issuers() -> dict[str, Any]:
+    items: list[dict[str, Any]] = []
+    scan_kwargs: dict[str, Any] = {}
+    while True:
+        response = ISSUERS_TABLE.scan(**scan_kwargs)
+        items.extend(response.get("Items", []))
+        last_evaluated_key = response.get("LastEvaluatedKey")
+        if not last_evaluated_key:
+            break
+        scan_kwargs["ExclusiveStartKey"] = last_evaluated_key
+
+    items.sort(key=lambda item: str(item.get("symbol", "")))
+    return {"count": len(items), "items": _json_ready(items)}
 
 
 def _is_authorized(event: dict[str, Any]) -> bool:
@@ -1725,6 +1741,14 @@ def handler(event: dict[str, Any], _context: Any) -> dict[str, Any]:
                 "service": "api_handler",
             },
         )
+
+    if route_key == "GET /issuers":
+        # Public, read-only: the issuers list is not sensitive and is consumed
+        # by the chrome extension and the web app without credentials.
+        try:
+            return _response(200, {"status": "ok", "route": route_key, "result": _list_issuers()})
+        except ClientError as exc:
+            return _response(500, {"status": "error", "message": str(exc)})
 
     if not _is_authorized(event):
         return _response(

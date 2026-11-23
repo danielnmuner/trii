@@ -113,6 +113,16 @@ variable "analytics_catalog_table_index_arns" {
   type        = list(string)
 }
 
+variable "issuers_table_name" {
+  description = "Issuers table name."
+  type        = string
+}
+
+variable "issuers_table_arn" {
+  description = "Issuers table ARN."
+  type        = string
+}
+
 variable "source_documents_bucket_name" {
   description = "Source documents bucket name."
   type        = string

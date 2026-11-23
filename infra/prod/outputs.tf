@@ -53,6 +53,11 @@ output "parsed_invoices_table_name" {
   value       = module.parsed_invoices_table.name
 }
 
+output "issuers_table_name" {
+  description = "Issuers DynamoDB table name."
+  value       = module.issuers_table.name
+}
+
 output "source_documents_bucket_name" {
   description = "Source documents S3 bucket name."
   value       = module.source_documents_bucket.bucket_name

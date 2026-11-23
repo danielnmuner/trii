@@ -1,0 +1,28 @@
+table_name: trii-prod-issuers
+
+purpose:
+- source of truth for the issuers (emisores) tracked by the project
+- tells consumers (chrome extension, web app) which issuers are active
+- read and write: issuers are activated/deactivated in place, never hard-deleted
+
+primary_key:
+- pk: symbol
+
+record_type:
+- symbol: string, uppercase ticker taken from the last path segment of the url (e.g. ECOPETROL)
+- url: string, trii stock page, e.g. https://web.trii.co/stock/ECOPETROL
+- is_active: boolean, true when the issuer must be tracked by consumers
+- added_at: string, iso-8601 timestamp with timezone (UTC) when the issuer was added
+- updated_at: string, iso-8601 timestamp with timezone (UTC) of the last change
+
+write_rules:
+- create with a conditional put (attribute_not_exists(symbol)) so added_at is never overwritten
+- deactivate by setting is_active = false and refreshing updated_at; do not delete items
+
+query_patterns:
+- exact lookup by symbol
+- full list via Scan, filtering is_active = true client side or with a FilterExpression
+  (the table is small; add a GSI only if it grows to thousands of items)
+
+seed:
+- infra/scripts/seed_issuers.py
