@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -11,12 +11,13 @@ from boto3.dynamodb.conditions import Key
 from botocore.exceptions import ClientError
 from zoneinfo import ZoneInfo
 
+from bvc_session import session_times
+
 
 DYNAMODB_RESOURCE = boto3.resource("dynamodb")
 CURRENT_SNAPSHOTS_TABLE = DYNAMODB_RESOURCE.Table(os.environ["CURRENT_SNAPSHOTS_TABLE"])
 DAILY_CLOSING_SNAPSHOTS_TABLE = DYNAMODB_RESOURCE.Table(os.environ["DAILY_CLOSING_SNAPSHOTS_TABLE"])
 BOGOTA_TIMEZONE = ZoneInfo("America/Bogota")
-MARKET_CLOSE_TIME = time(hour=15, minute=0)
 DEFAULT_TIMEZONE_NAME = "America/Bogota"
 
 
@@ -110,7 +111,9 @@ def _now_bogota() -> datetime:
 
 
 def _default_end_date(now_bogota: datetime) -> date:
-    if now_bogota.timetz().replace(tzinfo=None) >= MARKET_CLOSE_TIME:
+    # Today counts only once that day's BVC session has closed (15:00 summer, 16:00 winter).
+    _open_time, close_time = session_times(now_bogota.date())
+    if now_bogota.timetz().replace(tzinfo=None) >= close_time:
         return now_bogota.date()
     return now_bogota.date() - timedelta(days=1)
 

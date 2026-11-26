@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import datetime, time
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
@@ -10,11 +10,13 @@ import boto3
 from boto3.dynamodb.types import TypeDeserializer
 from zoneinfo import ZoneInfo
 
+from bvc_session import session_bounds
+
 
 BOGOTA_TIMEZONE = ZoneInfo("America/Bogota")
 SAMPLING_SECONDS = 30
 SAMPLES_PER_SEGMENT = 156
-SESSION_START_TIME = time(hour=8, minute=30)
+# 6.5 h of 30 s samples: both BVC schedules (08:30-15:00 and 09:30-16:00) last 6.5 h.
 SESSION_SAMPLE_COUNT = 780
 STREAM_TTL_SECONDS = 120 * 60 * 60
 
@@ -55,9 +57,13 @@ def _segment_record_type(trading_date: str, segment_index: int) -> str:
     return f"{_manifest_record_type(trading_date)}#segment#{segment_index:03d}"
 
 
-def _session_start(trading_date: str) -> datetime:
+def _session_bounds(trading_date: str) -> tuple[datetime, datetime]:
     base_date = datetime.fromisoformat(f"{trading_date}T00:00:00-05:00").date()
-    return datetime.combine(base_date, SESSION_START_TIME, tzinfo=BOGOTA_TIMEZONE)
+    return session_bounds(base_date)
+
+
+def _session_start(trading_date: str) -> datetime:
+    return _session_bounds(trading_date)[0]
 
 
 def _sample_index(captured_at: datetime) -> int | None:
@@ -163,8 +169,7 @@ def _build_manifest_item(
     existing_segment_count = int(existing_item.get("segment_count", 0) or 0) if existing_item else 0
 
     captured_timestamp = _parse_captured_at(captured_at)
-    session_start = _session_start(trading_date)
-    session_end = session_start.replace(hour=15, minute=0)
+    session_start, session_end = _session_bounds(trading_date)
 
     return {
         "symbol": symbol,

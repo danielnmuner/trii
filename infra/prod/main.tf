@@ -99,7 +99,8 @@ module "daily_closing_snapshots_updater" {
   daily_closing_snapshots_table_name = module.daily_closing_snapshots_table.name
   daily_closing_snapshots_table_arn  = module.daily_closing_snapshots_table.arn
   daily_closing_snapshots_index_arns = module.daily_closing_snapshots_table.index_arns
-  schedule_expression                = "cron(20 20 * * ? *)"
+  # 21:20 UTC = 16:20 Bogota: after the BVC close in both schedules (15:00 summer, 16:00 winter).
+  schedule_expression                = "cron(20 21 * * ? *)"
 }
 
 module "analytics_catalog_updater" {

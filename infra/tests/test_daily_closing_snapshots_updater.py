@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -24,6 +25,10 @@ LAMBDA_FILE = (
 os.environ.setdefault("CURRENT_SNAPSHOTS_TABLE", "test-current-snapshots")
 os.environ.setdefault("DAILY_CLOSING_SNAPSHOTS_TABLE", "test-daily-closing-snapshots")
 os.environ.setdefault("AWS_DEFAULT_REGION", "us-east-1")
+
+# The handler imports sibling modules (bvc_session) from its own src folder, as in Lambda.
+if str(LAMBDA_FILE.parent) not in sys.path:
+    sys.path.insert(0, str(LAMBDA_FILE.parent))
 
 spec = importlib.util.spec_from_file_location("daily_closing_snapshots_handler", LAMBDA_FILE)
 assert spec is not None and spec.loader is not None

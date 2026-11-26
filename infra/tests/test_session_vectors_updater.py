@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import sys
 from decimal import Decimal
 from pathlib import Path
 from datetime import datetime
@@ -23,6 +24,10 @@ LAMBDA_FILE = (
 
 os.environ.setdefault("SESSION_VECTORS_TABLE", "test-session-vectors")
 os.environ.setdefault("AWS_DEFAULT_REGION", "us-east-1")
+
+# The handler imports sibling modules (bvc_session) from its own src folder, as in Lambda.
+if str(LAMBDA_FILE.parent) not in sys.path:
+    sys.path.insert(0, str(LAMBDA_FILE.parent))
 
 spec = importlib.util.spec_from_file_location("session_vectors_updater_handler", LAMBDA_FILE)
 assert spec is not None and spec.loader is not None
